@@ -149,9 +149,27 @@ class DavClient(private val cfg: NasConfig) {
             URLEncoder.encode(seg, "UTF-8").replace("+", "%20")
 
         fun decodeSeg(seg: String): String = try {
-            URLDecoder.decode(seg.replace("+", "%2B"), "UTF-8")
+            unescape(URLDecoder.decode(seg.replace("+", "%2B"), "UTF-8"))
         } catch (e: Exception) {
             seg
+        }
+
+        /**
+         * 有些服务端会把 ' 编码成 &#39; 再放进 href（XML 里是 &amp;#39;），
+         * XML 解一次、URL 解一次之后仍然剩下 &#39;，标题里就会出现 "Let&#39;s Talk"。
+         * 这里把常见实体再解一层。
+         */
+        fun unescape(s: String): String {
+            if (!s.contains('&')) return s
+            return s.replace("&amp;", "&")
+                .replace("&apos;", "'")
+                .replace("&#39;", "'")
+                .replace("&#x27;", "'")
+                .replace("&quot;", "\"")
+                .replace("&#34;", "\"")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&nbsp;", " ")
         }
 
         private fun normalize(h: String) = decodeSeg(h.trimEnd('/'))

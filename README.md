@@ -138,7 +138,11 @@ NAS 在局域网里，出门想连有三条路：
 
 ```
 app/src/main/java/com/dsh/kidstv/
-├── MainActivity.kt    主界面：随心看 / 系列二级 tab / 绘本 / 内嵌家长页
+├── MainActivity.kt    主界面骨架：生命周期、数据扫描、tab 切换、启动页
+├── WatchPage.kt       随心看：继续看、列表、右侧预览播放器
+├── LibraryPage.kt     视频目录：搜索、系列两行 tab、分集列表、预览
+├── BooksPage.kt       绘本页：网格 + PDF 封面
+├── SearchBar.kt       搜索框（防抖 + 历史记录）
 ├── PlayerActivity.kt  ExoPlayer 播放、控制条、倍速、字幕、进度记忆、自动连播
 ├── BookActivity.kt    绘本阅读器：图片页优先，PdfRenderer 兜底，记住阅读页码
 ├── BookCache.kt       绘本下载、缓存与后台预取

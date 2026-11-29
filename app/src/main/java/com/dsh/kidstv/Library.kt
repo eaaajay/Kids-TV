@@ -142,8 +142,9 @@ object Library {
 
     // ---------- 增量扫描索引 ----------
 
+    // 文件名带版本号：解码规则变了（&#39; 之类）就换一个文件，强制重扫一遍
     private fun indexFile(ctx: Context, cfg: NasConfig) =
-        File(ctx.filesDir, "scan-${md5(cfg.cacheKey)}.json")
+        File(ctx.filesDir, "scan-v2-${md5(cfg.cacheKey)}.json")
 
     private fun loadIndex(ctx: Context, cfg: NasConfig): Map<String, CachedDir> {
         val f = indexFile(ctx, cfg)
