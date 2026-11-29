@@ -89,6 +89,7 @@ class MainActivity : Activity() {
     private lateinit var libPreviewSeries: TextView
     private lateinit var libPreviewEpisode: TextView
     private lateinit var seriesStripHost: LinearLayout
+    private lateinit var seriesStripScroll: ScrollView
     private lateinit var episodeList: LinearLayout
     private val seriesTabBinds = ArrayList<(Boolean) -> Unit>()
     private var selectedSeries = 0
@@ -268,9 +269,9 @@ class MainActivity : Activity() {
         content.addView(pageAll, MATCH_PARENT, MATCH_PARENT)
         content.addView(pageBooks, MATCH_PARENT, MATCH_PARENT)
         content.addView(pageParent, MATCH_PARENT, MATCH_PARENT)
-        pageAll.visibility = View.GONE
-        pageBooks.visibility = View.GONE
-        pageParent.visibility = View.GONE
+        pageAll.visibility = View.INVISIBLE
+        pageBooks.visibility = View.INVISIBLE
+        pageParent.visibility = View.INVISIBLE
 
         paintTabs()
         root.addView(buildSplash(), MATCH_PARENT, MATCH_PARENT)
@@ -461,10 +462,12 @@ class MainActivity : Activity() {
         if (currentFocus is EditText) hideKeyboard()
         tab = index
         paintTabs()
-        pageWatch.visibility = if (index == 0) View.VISIBLE else View.GONE
-        pageAll.visibility = if (index == 1) View.VISIBLE else View.GONE
-        pageBooks.visibility = if (index == 2) View.VISIBLE else View.GONE
-        pageParent.visibility = if (index == 3) View.VISIBLE else View.GONE
+        // 用 INVISIBLE 而不是 GONE：GONE 的页面不参与测量，
+        // 里面渲染出来的列表会按 0 宽高算，切过去就是一片空白
+        pageWatch.visibility = if (index == 0) View.VISIBLE else View.INVISIBLE
+        pageAll.visibility = if (index == 1) View.VISIBLE else View.INVISIBLE
+        pageBooks.visibility = if (index == 2) View.VISIBLE else View.INVISIBLE
+        pageParent.visibility = if (index == 3) View.VISIBLE else View.INVISIBLE
         // 焦点留在 tab 上：左右键换 tab，OK 选中，按下键进内容区
         previewHost = if (index == 0) previewBox else libPreviewBox
         if (index == 0) {
@@ -473,8 +476,6 @@ class MainActivity : Activity() {
             previewPlayer?.pause()
         }
         if (index == 1) {
-            // 切回视频目录时把预览挪到这一页；同一集会因 currentPreview 去重而不再 prepare，
-            // 所以这里要显式恢复 play，否则刚才 pause 后就一直停在暂停帧
             libSection?.let { sec -> showLibPreview(sec, libIndex) }
             previewPlayer?.play()
         }
@@ -1015,13 +1016,23 @@ class MainActivity : Activity() {
         page.addView(box, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         // 二级 tab：一个系列一个胶囊，焦点一到就切换
-        // 系列胶囊按行排布：一屏看得到十几个，不用横着滑半天找
+        // 系列胶囊按行排布：一屏看得到十几个，不用横着滑半天找。
+        // 但这块必须有高度上限 —— 之前它把整个页面吃掉 751px，
+        // 下面的分集列表被挤成 0 高度，看起来就是「剧集里没有任何视频」。
         seriesStripHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(2), 0, dp(8))
+            setPadding(0, dp(2), 0, dp(6))
             clipChildren = false
         }
-        page.addView(seriesStripHost, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        seriesStripScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(seriesStripHost, MATCH_PARENT, WRAP_CONTENT)
+        }
+        page.addView(
+            seriesStripScroll,
+            LinearLayout.LayoutParams(MATCH_PARENT, dp(if (compact) 132 else 196))
+        )
 
         val body = LinearLayout(this).apply {
             orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -1320,7 +1331,7 @@ class MainActivity : Activity() {
         seriesStripHost.removeAllViews()
         seriesTabBinds.clear()
 
-        val perRow = if (compact) 3 else 6
+        val perRow = if (compact) 2 else 4
         val twoRows = perRow * 2
         val limit = if (seriesExpanded || shown.size <= twoRows) shown.size else twoRows
 
@@ -1337,6 +1348,19 @@ class MainActivity : Activity() {
             }
             seriesStripHost.addView(rowView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             index = end
+        }
+
+        // 高度跟着内容走：内容只有两行时不要把 196dp 全占掉（那样中间会空一大块）
+        val cap = dp(if (compact) 132 else 196)
+        seriesStripHost.post {
+            val content = seriesStripHost.height
+            val target = if (content in 1 until cap) content else cap
+            val lp = seriesStripScroll.layoutParams
+            if (lp.height != target) {
+                lp.height = target
+                seriesStripScroll.layoutParams = lp
+                seriesStripScroll.requestLayout()
+            }
         }
 
         if (shown.size > twoRows) {
@@ -1366,6 +1390,8 @@ class MainActivity : Activity() {
     /** 二级 tab 胶囊 */
     private fun seriesTab(sec: Section, index: Int, shown: List<Section>): View {
         val tv = label(sec.title, if (compact) 12 else 15, Palette.ink2, display = true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setPadding(
                 dp(if (compact) 10 else 14), dp(if (compact) 5 else 7),
                 dp(if (compact) 10 else 14), dp(if (compact) 5 else 7)
