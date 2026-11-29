@@ -57,7 +57,9 @@ object BookCache {
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
             val body = resp.body ?: throw IOException("响应为空")
             val total = body.contentLength()
-            val tmp = File(dir, file.name + ".part")
+            // 用线程名区分临时文件：预取线程和打开绘本的线程可能同时下一本，
+            // 共用一个 .part 会互相截断
+            val tmp = File(dir, file.name + "." + Thread.currentThread().id + ".part")
             body.byteStream().use { input ->
                 tmp.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)

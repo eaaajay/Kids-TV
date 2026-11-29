@@ -3,6 +3,7 @@ package com.dsh.kidstv
 import android.content.Context
 import java.io.File
 import java.text.SimpleDateFormat
+import java.util.concurrent.Executors
 import java.util.Date
 import java.util.Locale
 
@@ -18,6 +19,8 @@ object PlayerLog {
     private const val MAX_LINES = 200
 
     private val fmt = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+    /** 写盘放到单独线程：以前在主线程 File.writeText，每秒一次，电视上会掉帧 */
+    private val io = Executors.newSingleThreadExecutor()
     private val buffer = ArrayDeque<String>()
     private var lastFlush = 0L
 
@@ -33,9 +36,9 @@ object PlayerLog {
     }
 
     private fun write(ctx: Context) {
-        runCatching {
-            File(ctx.filesDir, FILE).writeText(buffer.joinToString("\n"))
-        }
+        val text = synchronized(this) { buffer.joinToString("\n") }
+        val dir = ctx.filesDir
+        runCatching { io.execute { runCatching { File(dir, FILE).writeText(text) } } }
     }
 
     fun lines(ctx: Context): List<String> {

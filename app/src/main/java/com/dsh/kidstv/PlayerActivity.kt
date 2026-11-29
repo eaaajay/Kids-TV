@@ -982,6 +982,9 @@ class PlayerActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        // 前后台切换后这些定时任务必须停掉，否则后台还在跑（也会一直写日志）
+        ui.removeCallbacks(watchDog)
+        ui.removeCallbacks(ticker)
         PlayerLog.add(this, "onPause")
         recordProgress()
         History.flush(this)
@@ -994,6 +997,13 @@ class PlayerActivity : Activity() {
     override fun onResume() {
         super.onResume()
         PlayerLog.add(this, "onResume")
+        // 之前只在 setupPlayer 里 post 一次，切后台再回来卡死自愈就失效了
+        if (player != null) {
+            ui.removeCallbacks(watchDog)
+            ui.postDelayed(watchDog, 2000)
+            ui.removeCallbacks(ticker)
+            ui.post(ticker)
+        }
         if (resumeAfterPause) player?.play()
         resumeAfterPause = false
         showBanner()

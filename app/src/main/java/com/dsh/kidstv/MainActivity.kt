@@ -190,6 +190,12 @@ class MainActivity : Activity() {
                 previewPlayer?.play()
             }
         }
+        // 看完一集回到列表，「已看」小圆点要立刻更新，不能等下次全量扫描
+        val watchedNow = History.load(this).map { it.url }.toSet()
+        if (watchedNow != historyUrls && sections.isNotEmpty()) {
+            historyUrls = watchedNow
+            renderAll(sections)
+        }
         // 整份配置比对，不能只比 cacheKey（scheme+host+port+path）：
         // 只改账号或密码时地址没变，旧代码会一直拿旧密码去请求，只有杀进程才生效。
         val now = Prefs.load(this)
@@ -447,8 +453,9 @@ class MainActivity : Activity() {
     }
 
     override fun onBackPressed() {
-        // 家长页是内嵌的一页，按返回先回到「随心看」，而不是直接退出应用
-        if (tab == 3) {
+        // 任何非「随心看」的 tab，返回先回随心看；再按一次才退出。
+        // 以前只有家长页这么处理，在视频目录/绘本里按返回会直接退出 App。
+        if (tab != 0) {
             switchTab(0)
             tabWatch.post { tabWatch.requestFocus() }
             return

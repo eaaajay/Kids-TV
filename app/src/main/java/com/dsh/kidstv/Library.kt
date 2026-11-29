@@ -62,7 +62,8 @@ object Library {
         val dav = DavClient(cfg)
         val rootHref = DavClient.encodePath(cfg.rootPath)
         onStep("连接 NAS")
-        val root = dav.propfind(rootHref, 1)
+        // 根目录也要走重试：以前直接 propfind，中继抖一下就整次扫描失败
+        val root = fetchChildren(dav, rootHref) ?: throw java.io.IOException("连不上 NAS")
 
         // 上一次扫描留下的目录指纹；命中就不发 PROPFIND
         val oldIndex = if (ctx != null) loadIndex(ctx, cfg) else emptyMap()
@@ -90,10 +91,11 @@ object Library {
         while (queue.isNotEmpty() && budget > 0 && sections.size < MAX_SECTIONS) {
             val (dir, depth) = queue.removeFirst()
             if (!visited.add(dir.href)) continue
-            budget--
 
             val cached = oldIndex[dir.href]
             val hit = cached != null && dir.lastModified > 0 && cached.mtime == dir.lastModified
+            // 只有真的要发 PROPFIND 才消耗预算：以前命中缓存也扣，
+            // 大库（67 个目录）会白白吃掉配额，后面的系列被静默截断
 
             val vids: List<Video>
             val subdirs: List<DavEntry>
@@ -103,6 +105,7 @@ object Library {
                 newIndex[dir.href] = cached
                 reused++
             } else {
+                budget--
                 onStep(cleanTitle(dir.name))
                 val kids = fetchChildren(dav, dir.href)
                 if (kids == null) {

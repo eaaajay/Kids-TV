@@ -46,7 +46,7 @@ object History {
 
     private fun file(ctx: Context) = File(ctx.filesDir, FILE)
 
-    fun load(ctx: Context): List<HistoryItem> {
+    fun load(ctx: Context): List<HistoryItem> = synchronized(lock) {
         cache?.let { return it }
         val f = file(ctx)
         if (!f.exists()) return emptyList()
@@ -66,7 +66,7 @@ object History {
             }
         }.getOrDefault(emptyList())
         cache = list
-        return list
+        list
     }
 
     fun positionFor(ctx: Context, url: String): HistoryItem? =
