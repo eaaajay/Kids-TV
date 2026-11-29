@@ -132,6 +132,9 @@ class MainActivity : Activity() {
     internal var previewFallbackImage: ImageView? = null
     internal var previewJob: Job? = null
     internal var currentPreview: String? = null
+    /** 最近一次「焦点落在可预览行」上的时间 */
+    internal var previewActiveAt: Long = 0L
+    internal var previewIdleJob: Runnable? = null
     /**
      * 正在重建内容区。
      * removeAllViews 会让焦点短暂悬空，系统可能把焦点塞给最近的 tab，
@@ -231,6 +234,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        previewIdleJob?.let { handler.removeCallbacks(it) }
         pageParent.onHide()
         scope.cancel()
         previewView?.player = null
@@ -280,6 +284,7 @@ class MainActivity : Activity() {
         pageParent.visibility = View.INVISIBLE
 
         paintTabs()
+        startPreviewIdleWatch()
         root.addView(buildSplash(), MATCH_PARENT, MATCH_PARENT)
         return root
     }

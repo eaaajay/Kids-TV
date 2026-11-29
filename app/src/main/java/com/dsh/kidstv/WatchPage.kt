@@ -412,6 +412,10 @@ internal fun MainActivity.playFromPreview() {
 
 internal fun MainActivity.showPreview(v: Video, force: Boolean = false) {
         previewUrl = v.url
+        // 有人盯着这一行才播；停下后由 previewIdle 定时器负责暂停 / 释放解码器
+        previewActiveAt = System.currentTimeMillis()
+        previewIdleJob?.let { handler.removeCallbacks(it) }
+        previewIdleJob = null
         // 新的一集先撤掉上一次的失败提示；起播成功后也会再确认一次
         previewFallback?.visibility = View.GONE
         // 只有「随心看」那套标签需要跟着变；视频目录有自己的标题行
@@ -431,6 +435,49 @@ internal fun MainActivity.showPreview(v: Video, force: Boolean = false) {
             p.prepare()
             p.play()
         }
+    }
+
+/** 5 秒检查一次：焦点不在列表上就暂停；暂停超过 60 秒就释放解码器，别一直占着 CPU */
+internal fun MainActivity.startPreviewIdleWatch() {
+        val job = object : Runnable {
+            override fun run() {
+                val p = previewPlayer
+                if (p != null) {
+                    val focused = previewHasFocus()
+                    val idleMs = System.currentTimeMillis() - previewActiveAt
+                    if (p.isPlaying && !focused && idleMs > 4_000L) {
+                        p.pause()
+                    } else if (!p.isPlaying && idleMs > 60_000L) {
+                        // 长时间没人看：释放播放器，下次聚焦再重建
+                        releasePreviewPlayer()
+                    }
+                }
+                handler.postDelayed(this, 5_000L)
+            }
+        }
+        previewIdleJob = job
+        handler.postDelayed(job, 5_000L)
+    }
+
+/** 焦点是否还停在可预览的行上（随心看列表 / 视频目录分集列表） */
+internal fun MainActivity.previewHasFocus(): Boolean {
+        val w = watchList.findFocus()
+        val e = episodeList.findFocus()
+        return w != null || e != null
+    }
+
+/** 彻底释放预览：停播 + 断开视图 + release，解码器立刻还给系统 */
+internal fun MainActivity.releasePreviewPlayer() {
+        previewJob?.cancel()
+        previewJob = null
+        currentPreview = null
+        previewView?.player = null
+        (previewView?.parent as? android.view.ViewGroup)?.removeView(previewView)
+        previewView = null
+        runCatching { previewPlayer?.release() }
+        previewPlayer = null
+        // 释放后不要留一块黑：把封面铺回去，视觉上还是那一集
+        runCatching { showPreviewFallback() }
     }
 
 internal fun MainActivity.ensurePreviewPlayer(): ExoPlayer {
